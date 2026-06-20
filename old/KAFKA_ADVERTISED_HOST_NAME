@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  zookeeper:
+    image: wurstmeister/zookeeper
+    container_name: "zk"
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: wurstmeister/kafka
+    container_name: "kafka"
+    ports:
+      - "9092:9092"
+    environment:
+      # ✅ เปลี่ยนจาก 192.168.99.100 เป็น host.docker.internal (ใช้ได้กับ Docker Desktop Windows)
+      KAFKA_ADVERTISED_HOST_NAME: host.docker.internal
+      KAFKA_ZOOKEEPER_CONNECT: zk:2181
+      # ✅ เปลี่ยน topic ให้ตรงกับที่ Go app ใช้
+      KAFKA_CREATE_TOPICS: "icmon-events:1:1"
+      # ✅ เพิ่มตัวแปรนี้เพื่อให้ Kafka รับ connection จากทุก interface และแจ้งที่อยู่ถูกต้อง
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://host.docker.internal:9092
+    links:
+      - zookeeper:zk
+    volumes:
+      - ./var/run/docker.sock:/var/run/docker.sock
+
+  dashboard:
+    build: dashboard
+    container_name: "dashboard"
+    environment:
+      - KAFKA_BROKER=kafka:9092
+    ports:
+      - "5080:8080"
+    links:
+      - kafka:kafka
+
+  producer:
+    build: producer
+    container_name: "producer"
+    environment:
+      - KAFKA_BROKER=kafka:9092
+    links:
+      - kafka:kafka
